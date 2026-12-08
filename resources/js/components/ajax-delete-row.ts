@@ -23,7 +23,17 @@ export class AjaxDeleteRow extends Component {
             if (typeof resp.data === 'object' && resp.data.message) {
                 window.$events.emit('success', resp.data.message);
             }
+
+            // Находим группу, которой принадлежит удаляемая версия.
+            const group = this.row.closest('.card.drag-card');
+
             this.row.remove();
+
+            // Удаляем группу вложения, если в ней больше не осталось версий.
+            if (group && group.querySelectorAll('[component="ajax-delete-row"]').length === 0) {
+                group.remove();
+            }
+
         }).catch(() => {
             this.row.style.removeProperty('opacity');
             this.row.style.removeProperty('pointer-events');

@@ -97,6 +97,83 @@ class AttachmentService
     }
 
     /**
+     * Сохраняет новое вложение или новую версию существующего вложения.
+     *
+     * (Если на странице уже есть вложение с таким именем,
+     * создаёт следующую версию. Если нет — создаёт первую версию.)
+     *
+     * @throws FileUploadException
+     */
+
+    public function saveUploadWithVersion(UploadedFile $uploadedFile, int $pageId): Attachment
+    {
+        $attachmentName = $uploadedFile->getClientOriginalName();
+
+        // Ищем последнюю версию вложения с таким именем на текущей странице.
+        $existingAttachment = Attachment::query()
+            ->where('uploaded_to', '=', $pageId)
+            ->where('name', '=', $attachmentName)
+            ->orderBy('version', 'desc')
+            ->first();
+
+        // Если вложения ещё нет, начинаем с первой версии.
+        if ($existingAttachment === null) {
+            $nextVersion = 1;
+        } else {
+            $nextVersion = $existingAttachment->version + 1;
+        }
+
+        // Сохраняем физический файл в хранилище.
+        $attachmentPath = $this->putFileInStorage($uploadedFile);
+
+        // Получаем максимальный порядок вложений на текущей странице.
+        $largestExistingOrder = Attachment::query()
+            ->where('uploaded_to', '=', $pageId)
+            ->max('order');
+       
+        // Если вложение уже существует, сохраняем его положение в списке.
+        // Если это первое вложение с таким именем, назначаем новый порядок.
+        if ($existingAttachment === null) {
+            $largestExistingOrder = Attachment::query()
+                ->where('uploaded_to', '=', $pageId)
+                ->max('order');
+
+            if ($largestExistingOrder === null) {
+                $nextOrder = 0;
+            } else {
+                $nextOrder = $largestExistingOrder + 1;
+            }
+        } else {
+            $nextOrder = $existingAttachment->order;
+        }
+
+        /** @var Attachment $attachment */
+        $attachment = Attachment::query()->forceCreate([
+            'name'        => $attachmentName,
+            'path'        => $attachmentPath,
+            'extension'   => $uploadedFile->getClientOriginalExtension(),
+            'uploaded_to' => $pageId,
+            'created_by'  => user()->id,
+            'updated_by'  => user()->id,
+            'order'       => $nextOrder,
+            'version'     => $nextVersion,
+        ]);
+
+        return $attachment;
+    }
+
+    /**
+     * Группирует вложения по оригинальному имени файла.
+     *
+     * @param \Illuminate\Database\Eloquent\Collection $attachments
+     * @return \Illuminate\Support\Collection
+     */
+    public function groupAttachmentsByName($attachments)
+    {
+        return $attachments->groupBy('name');
+    }
+    
+    /**
      * Save a new File attachment from a given link and name.
      */
     public function saveNewFromLink(string $name, string $link, int $page_id): Attachment

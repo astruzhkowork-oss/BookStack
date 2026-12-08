@@ -47,7 +47,7 @@ class AttachmentController extends Controller
         $uploadedFile = $request->file('file');
 
         try {
-            $attachment = $this->attachmentService->saveNewUpload($uploadedFile, $pageId);
+            $attachment = $this->attachmentService->saveUploadWithVersion($uploadedFile, $pageId);
         } catch (FileUploadException $e) {
             return response($e->getMessage(), 500);
         }
@@ -167,16 +167,21 @@ class AttachmentController extends Controller
     }
 
     /**
-     * Get the attachments for a specific page.
+     * Получает список вложений конкретной страницы.
      *
-     * @throws NotFoundException
+     * @throws NotFoundException Если страница не найдена или недоступна пользователю.
      */
+    
     public function listForPage(int $pageId)
     {
+        // Находим страницу по ID. Проверяем, что она существует и доступна текущему пользователю.
         $page = $this->pageQueries->findVisibleByIdOrFail($pageId);
 
+        // Группируем вложения страницы по имени файла и передаём их в шаблон.
         return view('attachments.manager-list', [
-            'attachments' => $page->attachments->all(),
+            'attachments' => $this->attachmentService->groupAttachmentsByName(
+                $page->attachments
+            ),
         ]);
     }
 

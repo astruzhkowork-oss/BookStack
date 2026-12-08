@@ -25,7 +25,9 @@
 
             <div class="flex-container-row">
                 <button refs="dropzone@select-button" type="button" class="button outline small">{{ trans('entities.attachments_upload') }}</button>
+               {{--
                 <button refs="attachments@attach-link-button" type="button" class="button outline small">{{ trans('entities.attachments_link') }}</button>
+                --}}
             </div>
             <div>
                 <p class="text-muted text-small">{{ trans('entities.attachments_upload_drop') }}</p>
@@ -35,9 +37,13 @@
             <hr>
 
             <div refs="attachments@list-panel">
-                @include('attachments.manager-list', ['attachments' => $page->attachments->all()])
+              @include('attachments.manager-list',
+                         [
+                            'attachments' => app(\BookStack\Uploads\AttachmentService::class)
+                                ->groupAttachmentsByName($page->attachments)
+                         ]
+                      )
             </div>
-
         </div>
     </div>
 
