@@ -12,6 +12,7 @@
                 @foreach($attachmentVersions as $attachment)
                     <div component="ajax-delete-row"
                          option:ajax-delete-row:url="{{ url('/attachments/' . $attachment->id) }}"
+                         data-order="{{ $attachment->order }}"
                          data-id="{{ $attachment->id }}"
                          data-drag-content="{{ json_encode($attachment->editorContent()) }}"
                          class="py-s">
@@ -21,7 +22,7 @@
                                target="_blank"
                                rel="noopener">
                                 v{{ $attachment->version }}
-                                ({{ $attachment->created_at->format('d.m.Y H:i') }})
+                                ({{ $attachment->updated_at->format('d.m.Y H:i') }})
                             </a>
                         </div>
 

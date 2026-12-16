@@ -163,14 +163,22 @@ class AttachmentService
     }
 
     /**
-     * Группирует вложения по оригинальному имени файла.
+     * Группирует вложения по оригинальному имени и версии файла.
      *
      * @param \Illuminate\Database\Eloquent\Collection $attachments
      * @return \Illuminate\Support\Collection
      */
     public function groupAttachmentsByName($attachments)
     {
-        return $attachments->groupBy('name');
+        $groupedAttachments = $attachments->groupBy('name');
+
+        foreach ($groupedAttachments as $name => $attachmentVersions) {
+            $groupedAttachments[$name] = $attachmentVersions
+                ->sortBy('version')
+                ->values();
+        }
+
+        return $groupedAttachments;
     }
     
     /**
@@ -207,22 +215,71 @@ class AttachmentService
     /**
      * Update the details of a file.
      */
+
     public function updateFile(Attachment $attachment, array $requestData): Attachment
     {
+        // Запоминаем исходное имя вложения.
+        $originalAttachmentName = $attachment->name;
+
+        // Проверяем, изменилось ли имя.
+        $nameChanged = false;
+
         if (isset($requestData['name'])) {
+            if ($originalAttachmentName !== $requestData['name']) {
+                $nameChanged = true;
+            }
+        }
+
+        // Если имя изменилось, присваиваем новое.
+        if ($nameChanged) {
             $attachment->name = $requestData['name'];
         }
 
+        // Обрабатываем внешнюю ссылку.
         $link = trim($requestData['link'] ?? '');
+
         if (!empty($link)) {
             if (!$attachment->external) {
                 $this->deleteFileInStorage($attachment);
                 $attachment->external = true;
                 $attachment->extension = '';
             }
+
             $attachment->path = $link;
         }
 
+        // Версионируем только при изменении имени.
+        if ($nameChanged) {
+
+            // Ищем вложения с новым именем на этой же странице.
+            $existingAttachment = Attachment::query()
+                ->where('uploaded_to', '=', $attachment->uploaded_to)
+                ->where('name', '=', $attachment->name)
+                ->where('id', '!=', $attachment->id)
+                ->orderBy('version', 'desc')
+                ->first();
+
+            // Если целевая группа существует.
+            if ($existingAttachment !== null) {
+                $attachment->version = $existingAttachment->version + 1;
+                $attachment->order = $existingAttachment->order;
+            } else {
+                // Если целевой группы нет, создаём новую.
+                $attachment->version = 1;
+
+                $largestExistingOrder = Attachment::query()
+                    ->where('uploaded_to', '=', $attachment->uploaded_to)
+                    ->max('order');
+
+                if ($largestExistingOrder === null) {
+                    $attachment->order = 0;
+                } else {
+                    $attachment->order = $largestExistingOrder + 1;
+                }
+            }
+        }
+
+        // Сохраняем изменения.
         $attachment->save();
 
         return $attachment->refresh();
